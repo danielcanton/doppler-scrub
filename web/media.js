@@ -1,13 +1,13 @@
 // Read a video's audio and write the clean copy, without FFmpeg.
 //
 // Mediabunny (pure TypeScript, so a hostile file can't corrupt memory) parses
-// MP4/MOV/WebM/MKV/WAV. The browser's own decoders turn the audio into samples.
+// MP4/MOV/WebM/MKV/WAV/OGG. The browser's own decoders turn the audio into samples.
 // Video is copied packet by packet and never decoded. The clean audio is encoded
 // by the browser's AAC/Opus encoder; where AAC is missing, a small wasm encoder
 // takes over, and it only ever sees our own clean audio.
 import * as MB from './vendor/mediabunny.min.mjs';
 
-const FORMATS = [MB.MP4, MB.QTFF, MB.MATROSKA, MB.WEBM, MB.WAVE];
+const FORMATS = [MB.MP4, MB.QTFF, MB.MATROSKA, MB.WEBM, MB.WAVE, MB.OGG];
 const WEBM_VIDEO = new Set(['vp8', 'vp9', 'av1']);
 
 let aacEncoder = null;
@@ -27,7 +27,7 @@ async function ensureAac() {
 export async function readAudio(blob, onProgress) {
   const input = new MB.Input({ source: new MB.BlobSource(blob), formats: FORMATS });
   let format;
-  try { format = await input.getFormat(); } catch { throw new Error('This file type isn\'t supported. Use MP4, MOV, M4A, WebM, MKV or WAV.'); }
+  try { format = await input.getFormat(); } catch { throw new Error('This file type isn\'t supported. Use MP4, MOV, M4A, WebM, MKV, WAV or an OGG/Opus voice note.'); }
   const track = await input.getPrimaryAudioTrack();
   if (!track) throw new Error('This file has no audio track, so there is nothing to clean.');
   const video = await input.getPrimaryVideoTrack();
@@ -94,6 +94,11 @@ export async function writeClean(src, clean, onProgress, opts = {}) {
     ext = mp4 ? 'mp4' : 'webm';
     type = mp4 ? 'video/mp4' : 'video/webm';
     acodec = mp4 ? 'aac' : 'opus';
+  } else if (!video && src.format === MB.OGG
+             && await MB.canEncodeAudio('opus', { sampleRate, numberOfChannels: clean.length })) {
+    // A voice note goes back as a voice note: OGG/Opus, which WhatsApp and Telegram take.
+    format = new MB.OggOutputFormat();
+    ext = 'ogg'; type = 'audio/ogg'; acodec = 'opus';
   } else if (video && isMatroska) {
     const webm = WEBM_VIDEO.has(vcodec);
     format = webm ? new MB.WebMOutputFormat() : new MB.MkvOutputFormat();
@@ -122,7 +127,7 @@ export async function writeClean(src, clean, onProgress, opts = {}) {
     vsrc = new MB.EncodedVideoPacketSource(vcodec);
     output.addVideoTrack(vsrc, { rotation: await video.getRotation() });
   }
-  const asrc = new MB.AudioSampleSource({ codec: acodec, bitrate: acodec === 'aac' ? 192000 : 160000 });
+  const asrc = new MB.AudioSampleSource({ codec: acodec, bitrate: acodec === 'aac' ? 192000 : video ? 160000 : 64000 });
   output.addAudioTrack(asrc);
   await output.start();
 

@@ -1,12 +1,12 @@
 // Container check before anything parses a file.
 //
 // Reads the container header (MP4/MOV boxes, Matroska/WebM elements, WAV
-// chunks) and accepts only common codecs, so an odd or disguised file is
+// chunks, Ogg pages) and accepts only common codecs, so an odd or disguised file is
 // refused early with a clear message instead of reaching a decoder.
 //
 // inspectMedia(bytes) -> { fmt, adec, video, hevc, webm } or throws Error(message for the user).
 
-const SUPPORTED = 'Use MP4, MOV, M4A, WebM, MKV or WAV.';
+const SUPPORTED = 'Use MP4, MOV, M4A, WebM, MKV, WAV or an OGG/Opus voice note.';
 
 const MOV_AUDIO = { mp4a: 'aac', Opus: 'opus', alac: 'alac', fLaC: 'flac', '.mp3': 'mp3float',
   lpcm: '', sowt: '', twos: '', in24: '', in32: '', fl32: '', fl64: '', raw: '' };
@@ -22,6 +22,7 @@ function inspectMedia(b) {
   if (b.length < 16) throw new Error(`This file is too small to be a video. ${SUPPORTED}`);
   if (ascii(b, 0, 4) === 'RIFF' && ascii(b, 8, 4) === 'WAVE') return wav(b);
   if (b[0] === 0x1a && b[1] === 0x45 && b[2] === 0xdf && b[3] === 0xa3) return matroska(b);
+  if (ascii(b, 0, 4) === 'OggS') return ogg(b);
   if (['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(ascii(b, 4, 4))) return mov(b);
   throw new Error(`This file type isn't supported. ${SUPPORTED}`);
 }
@@ -139,4 +140,41 @@ function wav(b) {
   throw new Error('This WAV file has no format header.');
 }
 
-if (typeof module !== 'undefined') module.exports = { inspectMedia };
+// -------------------------------------------------------------------- OGG --
+// WhatsApp and Telegram voice notes. The first page holds the codec's ID header.
+function ogg(b) {
+  const segs = b[26], start = 27 + segs;
+  if (start + 8 > b.length) throw new Error('This OGG file is cut short.');
+  const id = ascii(b, start, 8);
+  if (id === 'OpusHead') return { fmt: 'ogg', adec: 'opus', video: false, hevc: false, webm: false };
+  if (id.slice(1, 7) === 'vorbis') return { fmt: 'ogg', adec: 'vorbis', video: false, hevc: false, webm: false };
+  if (ascii(b, start, 8).startsWith('\x80theora')) throw new Error('This OGG file holds video we don\'t open. Export it as MP4 and try again.');
+  throw new Error(`This OGG file uses a codec we don't open. Export it as Opus or AAC and try again.`);
+}
+
+// ------------------------------------------------------------- read less --
+// Read only the bytes inspectMedia needs, not the whole file: a long 4K clip would
+// otherwise sit in memory twice. MP4/MOV keep their track list in the moov box, which
+// can be at the end, so walk the top-level boxes by their headers and read moov alone.
+async function headerBytes(blob) {
+  const read = async (s, e) => new Uint8Array(await blob.slice(s, e).arrayBuffer());
+  const head = await read(0, Math.min(blob.size, 4 << 20));
+  if (head.length < 16 || !['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'].includes(ascii(head, 4, 4))) return head;
+  let p = 0;
+  while (p + 8 <= blob.size) {
+    const h = await read(p, p + 16);
+    let size = u32(h, 0);
+    const type = ascii(h, 4, 4);
+    if (size === 1) size = u32(h, 8) * 2 ** 32 + u32(h, 12);
+    else if (size === 0) size = blob.size - p;
+    if (size < 8) break;
+    if (type === 'moov') {
+      if (size > 256 << 20) throw new Error('This MP4 has an unusually large track list. Export it again and retry.');
+      return read(p, p + size);
+    }
+    p += size;
+  }
+  return head;   // no moov found: mov() reports it
+}
+
+if (typeof module !== 'undefined') module.exports = { inspectMedia, headerBytes };

@@ -1,7 +1,9 @@
 // Runs scrub.py in Pyodide, off the main thread.
 // In:  {type:'run', pcm:ArrayBuffer (float32, planar), channels, sampleRate, strict}
 // Out: {type:'status', msg} | {type:'ready'} | {type:'done', pcm, before, after, removed, meta} | {type:'error', msg}
-importScripts('https://cdn.jsdelivr.net/pyodide/v0.27.7/full/pyodide.js');
+// The engine is served by this site (scripts/fetch-engine.sh), never by a CDN.
+const ENGINE_URL = '/vendor/pyodide-0.27.7/';
+importScripts(ENGINE_URL + 'pyodide.js');
 
 const BRIDGE = `
 import json
@@ -41,7 +43,7 @@ let ready = null;
 
 async function init() {
   postMessage({ type: 'status', msg: 'Loading Python engine' });
-  const py = await loadPyodide();
+  const py = await loadPyodide({ indexURL: ENGINE_URL });
   postMessage({ type: 'status', msg: 'Loading numpy and scipy' });
   await py.loadPackage(['numpy', 'scipy']);
   const src = await (await fetch('scrub.py', { cache: 'no-cache' })).text();

@@ -20,9 +20,10 @@
 <meta name="twitter:title" content="Doppler Scrub · Clean a video">
 <meta name="twitter:description" content="Remove the plane tones and mains hum that can place a video on a map. Runs on your device; your video is never uploaded.">
 <meta name="twitter:image" content="https://dopplerscrub.com/og.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;800&family=Instrument+Sans:wght@400;500;600&family=Martian+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="vendor/fonts/fonts.css">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0e0d13">
+<link rel="apple-touch-icon" href="icon-180.png">
 <link rel="stylesheet" href="brand.css">
 <script defer src="/_vercel/insights/script.js"></script>
 </head>
@@ -55,9 +56,9 @@
         <b>Choose a video</b><small>From your camera roll or files</small>
       </button>
     </div>
-    <input type="file" id="file" accept="video/*,audio/*" hidden>
+    <input type="file" id="file" accept="video/*,audio/*,.ogg,.opus,.oga" hidden>
     <label class="switch"><input type="checkbox" id="strict"><span class="track"></span><span><b>Strict mode.</b> Also remove every long steady tone: fans, engines, fridges. More private, less natural.</span></label>
-    <p class="fine">The first run downloads the engine, about 40 MB, then it's cached. Works best on clips under 3 minutes.</p>
+    <p class="fine">The first run downloads the engine, about 36 MB, from this site. After that it stays on your device and works offline. Voice notes (OGG/Opus) work too. Works best on clips under 3 minutes.</p>
     <p class="error" id="home-error" hidden></p>
   </section>
 
@@ -137,7 +138,8 @@
   <a href="/">About</a>
 </footer>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu" crossorigin="anonymous"></script>
+<script src="vendor/three-r128.min.js" integrity="sha384-CI3ELBVUz9XQO+97x6nwMDPosPR5XvsxW2ua7N1Xeygeh1IxtgqtCkGfQY9WWdHu"></script>
+<script src="pwa.js"></script>
 <script src="field.js"></script>
 <script src="inspect.js"></script>
 <script src="app.js"></script>

@@ -5,3 +5,4 @@ web/scrub.py
 web/_test*
 ERRORS.md
 launch-posts.md
+web/vendor/pyodide-*/

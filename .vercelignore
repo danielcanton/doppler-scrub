@@ -4,3 +4,4 @@ web/_test*
 *.mov
 *.wav
 __pycache__/
+web/vendor/pyodide-*/

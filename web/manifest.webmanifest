@@ -1,0 +1,21 @@
+{
+  "name": "Doppler Scrub",
+  "short_name": "Doppler Scrub",
+  "description": "Remove the aircraft tones and mains hum that can place a video on a map. Runs on your device; your video is never uploaded.",
+  "start_url": "/app",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0e0d13",
+  "theme_color": "#0e0d13",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "/share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": { "files": [{ "name": "media", "accept": ["video/*", "audio/*", ".ogg", ".opus", ".mp4", ".mov", ".m4a", ".webm", ".mkv", ".wav"] }] }
+  }
+}

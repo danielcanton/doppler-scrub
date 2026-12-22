@@ -12,9 +12,9 @@ let engineStatus = () => {};
 function engines(onStatus) {
   if (onStatus) engineStatus = onStatus;
   if (!media) media = import('./media.js');
-  if (!worker) {
-    worker = new Worker('py-worker.js');
-    workerLoad = new Promise((resolve, reject) => {
+  if (!workerLoad) {
+    workerLoad = swReady().then(() => new Promise((resolve, reject) => {
+      worker = new Worker('py-worker.js');
       worker.onmessage = (e) => {
         const m = e.data;
         if (m.type === 'ready') resolve();
@@ -22,10 +22,18 @@ function engines(onStatus) {
         else if (m.type === 'done') job?.resolve(m);
         else if (m.type === 'error') (job ? job.reject : reject)(new Error(m.msg));
       };
-    });
-    worker.postMessage({ type: 'init' });
+      worker.postMessage({ type: 'init' });
+    })).then(() => navigator.serviceWorker?.controller?.postMessage({ type: 'cache-engine' }));
   }
   return Promise.all([media, workerLoad]);
+}
+
+// On a first visit the service worker may not control the page yet. Wait for it a moment,
+// so the engine download is cached for offline use; never block on it.
+function swReady() {
+  const sw = navigator.serviceWorker;
+  if (!sw || sw.controller) return Promise.resolve();
+  return new Promise((res) => { sw.addEventListener('controllerchange', res, { once: true }); setTimeout(res, 1500); });
 }
 
 function runScrub(channels, sampleRate, strict, status) {
@@ -70,7 +78,7 @@ async function processMedia(blob, name) {
   try {
     // Check the container before anything parses it (see inspect.js).
     if (blob.size > 1.5e9) throw new Error('This file is over 1.5 GB. Trim it to a few minutes and try again.');
-    inspectMedia(new Uint8Array(await blob.arrayBuffer()));
+    inspectMedia(await headerBytes(blob));
 
     step('engine', 'active');
     detail('The first run downloads the engine, then it is cached.');
@@ -382,3 +390,24 @@ $('btn-rec-toggle').onclick = () => {
     $('timer-t').textContent = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   }, 250);
 };
+
+// ------------------------------------------------------------ shared file --
+// A video shared from another app (Photos → Share → Doppler Scrub) is kept by sw.js in the
+// Cache API on this device; pick it up, delete it, and clean it.
+async function takeShared() {
+  if (!new URLSearchParams(location.search).has('shared') || !('caches' in self)) return;
+  history.replaceState(null, '', '/app');
+  try {
+    const c = await caches.open('share-inbox');
+    const res = await c.match('/__shared');
+    if (!res) return;
+    const name = decodeURIComponent(res.headers.get('x-name') || 'shared-video');
+    const file = new File([await res.blob()], name, { type: res.headers.get('content-type') || '' });
+    await c.delete('/__shared');
+    engines();
+    processMedia(file, name);
+  } catch (err) {
+    homeError(`Couldn't open the shared file: ${err.message}`);
+  }
+}
+takeShared();
